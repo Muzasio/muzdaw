@@ -29,7 +29,7 @@ muzdaw = "muzdaw.cli:main"
 muzdaw-ui = "muzdaw.ui.app:main"
 
 [tool.setuptools]
-packages = ["muzdaw", "muzdaw.ui"]
+packages = ["muzdaw", "muzdaw.ui", "muzdaw.kit"]
 
 [tool.setuptools.package-data]
 "muzdaw.ui" = ["help.md", "icon.svg"]

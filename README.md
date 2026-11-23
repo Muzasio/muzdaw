@@ -33,6 +33,11 @@ Sound comes from built-in synths, General MIDI (FluidSynth), VST3/VST2 plugins (
 - **Audio to notes:** turn a recording into notes in a pattern (basic-pitch)
 - **Undo for everything:** every change is saved at once, with undo and redo in the window and on the command line
 - **Plugins never open windows:** sound helpers run without a screen; tests run silent and headless
+- **Sound kit:** 72 ready sound-effect recipes (cartoon, UI and game, cyber, cinematic, machines, foley), 3 versions each, with pitch and speed: `muzdaw sfx make laser --v 2`
+- **Music from a cue sheet:** moods per section, true silences and hits on exact seconds or video frames, tempo picked so the hits land on the beat, seamless game loops: `muzdaw score cue.json`
+- **Sound design synths:** pitch slides (`bend`, `glide`), vibrato (`wobble`, `rate`), FM bells, pitched noise, body thumps
+- **Voice:** clean a recording for narration (noise cut, EQ, compressor, -16 LUFS) or turn it into a character voice (ghost, creepy, monster, chipmunk, robot, alien, radio, cave); phone recordings (m4a, aac, 3gp) work too: `muzdaw voice clean rec.m4a`
+- **Sound check:** peak, clipping, clicks, late start and end clicks for any WAV/MP3/OGG: `muzdaw check *.wav`
 
 ## How it works
 
@@ -42,6 +47,9 @@ flowchart LR
     B --> C["Render code<br/>DawDreamer, FluidSynth,<br/>samples, pedalboard fx"]
     C --> D["Playback engine<br/>pattern / song loop,<br/>changed parts only"]
     C --> E["Export<br/>WAV, MIDI"]
+    K["Sound kit<br/>sfx recipes, score cue sheet"] --> B
+    V["Voice recording<br/>wav, m4a, mp3"] --> W["muzdaw voice<br/>noise cut, presets,<br/>loudness"] --> L
+    E --> L["Check + listen page<br/>muzdaw check, sfx page"]
     D --> F["Speakers"]
     A --> G["Preview<br/>piano keys, typing keys<br/>(plugins live via Carla)"]
     G --> F
@@ -95,6 +103,32 @@ python3 -m venv .venv
 .venv/bin/muzdaw-ui            # the window (opens your last song, or a new one)
 .venv/bin/muzdaw --help        # all commands
 ```
+
+**Sound effects and music without writing notes (optional)**
+
+```sh
+.venv/bin/muzdaw sfx list --tag game                   # recipes in one group (cartoon, ui, game, cyber, cinematic...)
+.venv/bin/muzdaw sfx make coin laser --v all --out sfx # every version of two sounds -> sfx/*.wav + *.muz.json
+.venv/bin/muzdaw sfx make bonk --v 2 --pitch -3 --as head_hit --format ogg --out sfx
+.venv/bin/muzdaw sfx page sfx                          # sfx/index.html: listen to everything in a browser
+.venv/bin/muzdaw score --moods                         # music moods
+.venv/bin/muzdaw score --length 20 --fps 24 --mood sneak@0 --mood comedy@f300 --stop f214-f300 --hit f412 --out music
+.venv/bin/muzdaw check sfx/*.wav music/*.wav           # health check
+```
+
+**Voice recordings (optional)**
+
+```sh
+.venv/bin/muzdaw voice list                            # presets: narration, clean, radio, ghost, creepy, monster...
+.venv/bin/muzdaw voice clean rec.m4a --out voice       # narration -> voice/rec_narration.wav
+.venv/bin/muzdaw voice fx rec.m4a --preset ghost --pitch -2 --out voice
+.venv/bin/muzdaw voice show robot > my-robot.json      # a preset as a chain file: edit it, then
+.venv/bin/muzdaw voice fx rec.m4a --chain my-robot.json --out voice
+```
+
+Record with your phone or with `muzdaw record-audio`. Files other than WAV need `ffmpeg`.
+
+Every result is a normal `.muz.json` song next to its WAV, so it opens in `muzdaw-ui` to change by hand. A cue sheet is a small JSON file (moods, hits, silences, `"loop": true` for game music); the format is in `muzdaw/kit/score.py`.
 
 Press **F1** in the window for the full guide.
 
@@ -153,6 +187,9 @@ The settings folders are private to your user (folders `700`, files `600`).
 - **Samples are one-shot:** a note plays the whole file.
 - **Surge XT** has small random analog drift, so two renders of a Surge song are close but not bit-identical.
 - **Recording in the window** uses the computer keyboard; a MIDI keyboard records with `muzdaw record-midi`.
+- **Sound kit recipes are built from synths and the General MIDI soundfont:** they sound like cartoon / game / UI effects, not like field recordings. For real footsteps, doors or water, load a recording as a sample instrument.
+- **Voice noise cut learns the noise from the quietest tenth of the file:** a recording with no pauses (talking all the time over loud noise) gets less clean. Leave a second of silence at the start. Reverb and echo tails are cut where the recording ends.
+- **`muzdaw score` writes simple, mood-based parts** (chords, bass, ostinato, short motifs): a quick bed for a video or game, not a finished composition. Edit the song in the window for more.
 
 ## Troubleshooting
 
@@ -164,19 +201,22 @@ The settings folders are private to your user (folders `700`, files `600`).
 | "audio file not found" | A sample or audio clip file was moved or renamed. Put it back, or add it again |
 | "basic-pitch Python not found" | Do step 5, or set `MUZDAW_PITCH_PYTHON` |
 | The first key of a Surge sound is slow | Normal: the plugin loads once (about 1-2 s), then every key is instant |
+| Voice sounds watery or robotic after `voice clean` | Less noise cut: `--denoise 0.5` (or `0` = off) |
 | Something went wrong in the song | **Ctrl+Z** (or `muzdaw undo song.muz.json`) |
 
 ## Status
 
-muzdaw is in beta: the window and the commands work and are covered by tests, and Step 7 (automation, MP3 and stem export, tempo sync to Blender frames) is planned.
+muzdaw is in beta: the window and the commands work and are covered by tests, and Step 7 (automation lanes, stem export) is planned.
 
 **Working**
 - Window: Channel Rack, Piano Roll with editing and velocity lane, Playlist with patterns and audio clips, Mixer with effects, buses and sends
 - Playback engine (PAT/SONG, live edits, playheads), typing keyboard and piano-key previews, recording with count-in
 - Instruments: built-in synths, General MIDI, VST3/VST2 plugins, audio samples
 - Commands for every edit, WAV render, MIDI import/export, audio to notes, MIDI keyboard recording, undo/redo
+- Sound kit: `sfx` recipes, `score` cue sheets (moods, hits, silences, game loops), `check`, offline listening page; WAV, OGG, MP3, FLAC
+- Voice: `voice clean` / `voice fx` with 10 presets and own chain files, noise cut, loudness to a LUFS target
 
-**Tested** on CachyOS (Arch based), Python 3.14.9, PySide6 6.12.0, DawDreamer 0.9.0, pedalboard 0.9.26, Carla 2.5.10, KDE Plasma (Wayland): 160 automated tests (headless and silent: rendering, engine output equal to the export, editing, recording, samples, UI clicks and keys) and hands-on use of the window.
+**Tested** on CachyOS (Arch based), Python 3.14.9, PySide6 6.12.0, DawDreamer 0.9.0, pedalboard 0.9.26, Carla 2.5.10, KDE Plasma (Wayland): 212 automated tests (headless and silent: rendering, engine output equal to the export, editing, recording, samples, UI clicks and keys; every sound recipe, mood and voice preset rendered and checked; voice loudness checked against ffmpeg's EBU R128 meter) and hands-on use of the window.
 
 **Not tested yet**
 - Debian, Ubuntu, Fedora and other distributions

@@ -601,6 +601,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("midi-inputs", help="list MIDI keyboards")
     sub.add_parser("audio-inputs", help="list audio inputs (mics, line in)")
+    from .kit.cli import add_parsers
+    add_parsers(sub)                      # kit: sfx, score, check
     return ap
 
 
@@ -668,6 +670,9 @@ def _play(a) -> int:
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
     try:
+        if a.cmd in ("sfx", "score", "check", "voice"):
+            from .kit.cli import main as kit_main
+            return kit_main(a)
         if a.cmd in ("instruments", "patches", "effects", "fx-params", "plugin-names"):
             _list_info(a)
         elif a.cmd == "new":

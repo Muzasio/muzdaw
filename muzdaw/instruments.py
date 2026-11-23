@@ -14,6 +14,14 @@ PARAMS: dict[str, tuple[float, float, float]] = {
     "sustain": (0.7, 0.0, 1.0),
     "release": (0.2, 0.001, 10.0),
     "cutoff":  (4000.0, 20.0, 20000.0),
+    # sound-design params (used by sweep, chip, zap, airy, bell, thump; other presets ignore them)
+    "bend":    (0.0, -60.0, 60.0),     # semitones the pitch slides during a note (+ up, - down)
+    "glide":   (0.2, 0.001, 10.0),     # seconds the slide takes
+    "wobble":  (0.0, 0.0, 12.0),       # vibrato depth in semitones (boing, siren, wobbly glass)
+    "rate":    (6.0, 0.1, 40.0),       # vibrato speed in Hz
+    "ratio":   (2.0, 0.25, 16.0),      # bell: modulator / carrier frequency (2 = warm, 3.5 = metal, 1.41 = clang)
+    "index":   (2.0, 0.0, 20.0),       # bell: brightness (FM depth), fades with the envelope
+    "q":       (4.0, 0.5, 60.0),       # airy: noise band width (1 = wide hiss, 30 = whistle)
 }
 
 # body must define `voice` (mono); output is duplicated to stereo
@@ -27,6 +35,14 @@ _BODIES = {
               " : fi.lowpass(2, cutoff) : *(en.adsr(max(attack,0.4), decay, sustain, max(release,0.8), gate));",
     "kick":   "voice = os.osc(45 + 120*en.ar(0.001, 0.05, gate)) * en.ar(0.001, 0.35, gate);",
     "hat":    "voice = no.noise : fi.highpass(2, 7000) : *(en.ar(0.001, 0.05, gate));",
+    # sound design: `fq` = the note's pitch with bend/glide/wobble applied
+    "sweep":  "voice = os.osc(fq) * env;",
+    "chip":   "voice = os.square(fq) : fi.lowpass(2, cutoff) : *(env);",
+    "zap":    "voice = os.sawtooth(fq) : fi.lowpass(2, cutoff) : *(env);",
+    "noise":  "voice = no.noise : fi.lowpass(2, cutoff) : *(env * 2.5);",
+    "airy":   "voice = no.noise : fi.resonbp(fq, q, 1) : *(env * 6 * pow(q, -0.6));",
+    "bell":   "voice = os.osc(fq + os.osc(fq * ratio) * fq * index * env) * env;",
+    "thump":  "voice = os.osc(fq * (1 + 1.5 * en.ar(0.001, 0.03, gate))) * en.ar(0.001, decay, gate);",
 }
 
 PRESETS = sorted(_BODIES)
@@ -54,6 +70,7 @@ def faust_code(preset: str, params: dict[str, float] | None = None) -> str:
         val = float(params.get(name, default))
         lines.append(f'{name} = hslider("{name}", {val!r}, {lo!r}, {hi!r}, 0.001);')
     lines.append("env = en.adsr(attack, decay, sustain, release, gate);")
+    lines.append("fq = freq * ba.semi2ratio(bend * en.asr(glide, 1, 0.001, gate) + wobble * os.osc(rate));")
     lines.append(_BODIES[preset])
     lines.append("process = voice * gain * 0.3 <: _, _;")
     return "\n".join(lines) + "\n"
