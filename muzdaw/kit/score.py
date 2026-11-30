@@ -8,6 +8,7 @@ Cue sheet (JSON). Times: a number = seconds, "f240" = frame 240 (needs fps), "b1
       "key": "D minor",                         # optional (default: from the first mood)
       "tempo": 0,                               # 0 = choose the tempo so the hits land on the beat
       "seed": 1,                                # other number = other melody, same plan
+      "humanize": 1.0,                          # 0 = exact grid (robotic); 1 = small timing/velocity changes + accents
       "sections": [ {"at": 0, "mood": "sneak"},
                     {"at": "f214", "mood": "silence"},
                     {"at": "f300", "mood": "comedy"} ],
@@ -141,6 +142,12 @@ def load_cue(cue) -> dict:
         raise ProjectError("cue sheet needs \"length\" (seconds or \"f480\")")
     if c.get("end", "ring") not in ("ring", "cut", "button"):
         raise ProjectError("end must be ring, cut or button")
+    try:
+        h = float(c.get("humanize", 1.0))
+    except (TypeError, ValueError):
+        raise ProjectError("humanize must be a number (0 = exact grid, 1 = normal)") from None
+    if not 0.0 <= h <= 3.0:
+        raise ProjectError("humanize must be 0..3")
     return c
 
 
@@ -184,13 +191,34 @@ def chord(root: int, scale: list[int], deg: int, octave: int = 4, seventh: bool 
 
 
 # ---------------------------------------------------------------- parts (each writes notes in beats a..b)
+HUMAN_MS = (12.0, 6.0)     # humanize 1.0: timing +-ms (instruments, drums); drums stay tighter
+HUMAN_VEL = 7              # +- velocity; plus accents: bar start +6, beat +2, off-beat -3
+
+
 class Ctx:
-    def __init__(self, song: Song, rng: random.Random, root: int, scale: list[int]):
+    def __init__(self, song: Song, rng: random.Random, root: int, scale: list[int], human: float = 0.0,
+                 hrng: random.Random | None = None):
         self.s, self.rng, self.root, self.scale = song, rng, root, scale
+        self.human = max(0.0, float(human))                   # 0 = exact grid (machine), 1 = played by people
+        self.hrng = hrng or random.Random(0)                  # own stream: humanize never changes the melody
+
+    def _is_drum(self, ch) -> bool:
+        return any(c.name == ch and c.bank == 128 for c in self.s.p.channels) or ch.endswith("_taiko")
 
     def n(self, ch, p, b, ln, vel=90):
         if ln > 0.01 and 0 <= p <= 127:
-            self.s.note(ch, int(p), beat=round(b, 4), beats=round(ln, 4), vel=int(max(1, min(127, vel))))
+            if self.human > 0:
+                drum = self._is_drum(ch)
+                ms = HUMAN_MS[1 if drum else 0] * self.human
+                shift = self.hrng.uniform(-ms, ms) / 1000.0 * self.s.tempo / 60.0     # ms -> beats
+                pos = b % 4.0
+                accent = 6 if pos < 1e-3 else 2 if abs(pos - round(pos)) < 1e-3 else -3
+                vel = vel + accent * min(1.0, self.human) + self.hrng.uniform(-HUMAN_VEL, HUMAN_VEL) * self.human
+                if not drum:                     # a bit shorter, and never into the next note on the grid:
+                    gap = 2 * ms / 1000.0 * self.s.tempo / 60.0                          # (overlap = cut = click)
+                    ln = ln * (1 - self.hrng.uniform(0.0, 0.06) * self.human) - (gap if ln > 2 * gap else 0.0)
+                b = max(0.0, b + shift) if b > 1e-6 else b                              # beat 0 stays on 0
+            self.s.note(ch, int(p), beat=round(b, 4), beats=round(max(0.02, ln), 4), vel=int(max(1, min(127, vel))))
 
 
 def _bars(a, b, bar=4.0):
@@ -392,7 +420,8 @@ def build(cue) -> tuple[Song, dict]:
         length_b = max(4.0, round(length_b / 4) * 4)               # whole bars, so the loop is in time
     root, scale, mode = key_of(c.get("key"), first["mode"])
     rng = random.Random(zlib.crc32(f"{c['name']}|{c.get('seed', 1)}".encode()))
-    ctx = Ctx(song, rng, root, scale)
+    hrng = random.Random(zlib.crc32(f"{c['name']}|{c.get('seed', 1)}|human".encode()))
+    ctx = Ctx(song, rng, root, scale, human=float(c.get("humanize", 1.0)), hrng=hrng)
     bounds = sorted((to_b(t), m) for t, m in secs)
     for i, (a, mood) in enumerate(bounds):
         b = bounds[i + 1][0] if i + 1 < len(bounds) else length_b

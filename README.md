@@ -34,7 +34,7 @@ Sound comes from built-in synths, General MIDI (FluidSynth), VST3/VST2 plugins (
 - **Undo for everything:** every change is saved at once, with undo and redo in the window and on the command line
 - **Plugins never open windows:** sound helpers run without a screen; tests run silent and headless
 - **Sound kit:** 72 ready sound-effect recipes (cartoon, UI and game, cyber, cinematic, machines, foley), 3 versions each, with pitch and speed: `muzdaw sfx make laser --v 2`
-- **Music from a cue sheet:** moods per section, true silences and hits on exact seconds or video frames, tempo picked so the hits land on the beat, seamless game loops: `muzdaw score cue.json`
+- **Music from a cue sheet:** moods per section, true silences and hits on exact seconds or video frames, tempo picked so the hits land on the beat, seamless game loops, played-by-people timing and dynamics (`"humanize"`, on by default): `muzdaw score cue.json`
 - **Sound design synths:** pitch slides (`bend`, `glide`), vibrato (`wobble`, `rate`), FM bells, pitched noise, body thumps
 - **Voice:** clean a recording for narration (noise cut, EQ, compressor, -16 LUFS) or turn it into a character voice (ghost, creepy, monster, chipmunk, robot, alien, radio, cave); phone recordings (m4a, aac, 3gp) work too: `muzdaw voice clean rec.m4a`
 - **Sound check:** peak, clipping, clicks, late start and end clicks for any WAV/MP3/OGG: `muzdaw check *.wav`

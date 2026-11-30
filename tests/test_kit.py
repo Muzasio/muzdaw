@@ -220,9 +220,29 @@ def test_tempo_choice_puts_times_on_the_grid():
     assert tempo == 120.0 and worst == 0.0
 
 
+def _notes(cue):
+    song, _ = score.build(cue)
+    return [(ch, n.pitch, n.start, n.velocity) for pat in song.p.patterns for ch, ns in sorted(pat.notes.items())
+            for n in ns]
+
+
+def test_score_humanize_keeps_the_melody_and_moves_off_the_grid():
+    cue = {"name": "hum", "length": 8, "tempo": 120, "sections": [{"at": 0, "mood": "groove"}]}
+    exact = _notes({**cue, "humanize": 0})
+    human = _notes(cue)                                             # default = 1.0
+    assert [(c, p) for c, p, _, _ in exact] == [(c, p) for c, p, _, _ in human]   # same notes, same order
+    assert all(abs(s * 8 - round(s * 8)) < 1e-6 for _, _, s, _ in exact)             # machine: on 32nd grid
+    moved = [abs(a[2] - b[2]) for a, b in zip(exact, human)]
+    assert any(m > 1e-3 for m in moved)                             # people: not on the grid
+    assert max(moved) <= 12.0 / 1000 * 120 / 60 + 1e-6             # never more than 12 ms
+    assert len({v for *_, v in human}) > len({v for *_, v in exact})   # more velocity shades
+    assert human == _notes(cue)                                     # same cue = same take
+
+
 def test_score_errors():
     for bad in ({"length": 5, "sections": [{"at": 0, "mood": "happy"}]}, {"sections": [{"mood": "calm"}]},
-                {"length": "f100", "sections": [{"mood": "calm"}]}, {"length": 5, "end": "fade"}):
+                {"length": "f100", "sections": [{"mood": "calm"}]}, {"length": 5, "end": "fade"},
+                {"length": 5, "humanize": "lots"}, {"length": 5, "humanize": 9}):
         with pytest.raises(ProjectError):
             score.build(bad)
 

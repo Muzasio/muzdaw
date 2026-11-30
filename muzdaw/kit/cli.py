@@ -64,6 +64,7 @@ def _score_parser(sub):
     s.add_argument("--key", help="e.g. 'D minor'")
     s.add_argument("--tempo", type=float, default=0)
     s.add_argument("--seed", type=int, default=1)
+    s.add_argument("--humanize", type=float, default=1.0, help="0 = exact grid (robotic), 1 = played by people")
     s.add_argument("--end", default="ring", choices=("ring", "cut", "button"))
     s.add_argument("--loop", action="store_true", help="game loop: exact length, tail wraps to the start")
     s.add_argument("--format", default="wav", choices=("wav", "ogg", "mp3", "flac"))
@@ -187,7 +188,7 @@ def run_score(a) -> int:
             stops.append({"at": _split_time(f), "to": _split_time(t)})
         cue = {"name": a.name, "length": _split_time(a.length), "fps": a.fps, "sections": secs,
                "hits": [_split_time(h) for h in a.hit], "stops": stops, "key": a.key, "tempo": a.tempo,
-               "seed": a.seed, "end": a.end, "loop": a.loop}
+               "seed": a.seed, "end": a.end, "loop": a.loop, "humanize": a.humanize}
     r = score.make(cue, a.out, fmt=a.format)
     print(score.cue_text(r))
     print(f"wrote {r['file']}  peak {r['peak_db']} dB  rms {r['rms_db']} dB  "
