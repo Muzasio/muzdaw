@@ -23,6 +23,9 @@ from . import check as chk
 from .song import Song, _read_json, _write_json, export, pitch as to_pitch
 
 RECIPES: dict[str, "Recipe"] = {}
+# sounds the user never wants again (build() refuses them, so no video can use them)
+BANNED = {("creak", 1): "user 2026-12-14: 'worst, never use again' (synth creak = stretching rubber band); use flop / creep",
+          ("creak", 2): "user 2026-12-14: 'worst, never use again' (synth creak = stretching rubber band); use flop / creep"}
 TIME_PARAMS = ("attack", "decay", "release", "glide")
 
 
@@ -107,6 +110,8 @@ def build(name: str, v: int = 1, pitch: int = 0, speed: float = 1.0, seed: int =
                                                             " (muzdaw sfx list)"))
     if v not in (1, 2, 3):
         raise ProjectError("version must be 1, 2 or 3")
+    if (name, v) in BANNED:
+        raise ProjectError(f"sound {name} v{v} is BANNED: {BANNED[(name, v)]}")
     if not -36 <= pitch <= 36:
         raise ProjectError("pitch must be -36..36 semitones")
     if not 0.25 <= speed <= 4:
@@ -797,6 +802,40 @@ def _hum(k):
         k.syn("buzz", "zap", 0.12, cutoff=800, attack=0.5, release=0.5); k.n("buzz", "B2", 0, 6.0, 70)
 
 
+# ============================================================================ NATURE (night / morning ambience)
+@recipe("cricket", "nature ambience", "Night crickets (chirp trains, 4 s, loops)", ("one cricket", "two crickets", "far field"))
+def _cricket(k):
+    # one chirp = 3-4 very short high pulses; trains every ~0.5-0.7 s (2026-12-12, Just One More night room)
+    k.syn("c", "bell", 0.35 if k.v != 3 else 0.18, ratio=1.0, index=0.3, attack=0.001, decay=0.012, sustain=0, release=0.01)
+    voices = [(0.0, "C8" if k.v != 3 else "A7")] + ([(0.27, "A#7")] if k.v == 2 else [])
+    for off, note in voices:
+        t = off
+        while t < 3.8:
+            for i in range(k.rng.choice((3, 4))):
+                k.n("c", note, t + i * 0.022, 0.012, 70 + k.rng.randint(-10, 10))
+            t += 0.55 + k.jit(0.08)
+    k.room(0.35 if k.v == 3 else 0.15, 0.7)
+
+
+@recipe("birds", "nature ambience", "Morning birds (tweets, 4 s)", ("GM bird tweet", "robin whistles", "many far birds"))
+def _birds(k):
+    if k.v == 1:
+        k.gm("b", 123, 0.6)                                     # General MIDI 124 = Bird Tweet
+        t = 0.1
+        while t < 3.6:
+            k.n("b", k.rng.choice(("C6", "E6", "G6")), t, 0.3, 80); t += 0.5 + k.jit(0.2)
+        k.room(0.25, 0.6)
+        return
+    k.syn("w", "bell", 0.4 if k.v == 2 else 0.22, ratio=1.0, index=0.6, attack=0.006, decay=0.09, sustain=0, release=0.06)   # sweep synth clicked on fast notes
+    t = 0.05
+    while t < 3.7:
+        base = k.rng.choice((84, 86, 88, 91))
+        for i in range(k.rng.choice((2, 3, 5))):                 # a phrase of quick whistles
+            k.n("w", base + k.rng.choice((0, 3, 5, 7, -2)), t, 0.06, 75 + k.rng.randint(-15, 10)); t += 0.08
+        t += (0.45 if k.v == 2 else 0.18) + k.jit(0.15)
+    k.room(0.2 if k.v == 2 else 0.4, 0.6 if k.v == 2 else 0.8)
+
+
 # ============================================================================ MACHINES / FOLEY
 @recipe("motor", "machine", "Small motor whirr (2 s)", ("buzzy motor", "smooth motor", "motor + gear ticks"))
 def _motor(k):
@@ -885,3 +924,48 @@ def _cloth(k):
     k.syn("c", "noise", 0.6, cutoff=k.pick(4000, 6000, 3000), attack=ln * 0.3, release=ln * 0.5)
     k.fx("c", "highpass", cutoff_frequency_hz=600)
     k.n("c", "C5", 0, ln * 0.5)
+
+# ---------------------------------------------------------------- orchestral cartoon (2026-12-14)
+# User: "professional cartoon style" (classic orchestral cartoon scoring: every move gets real instruments -
+# pizzicato strings, bassoon, harp, timpani, xylophone, slide whistle). Own sounds, nothing copied from any show.
+GM_PIZZ, GM_HARP, GM_TIMP, GM_BASSOON, GM_TUBA, GM_XYLO, GM_CLARINET, GM_FLUTE = 45, 46, 47, 70, 58, 13, 71, 73
+
+
+@recipe("flop", "cartoon foley", "Cartoon flop into bed / lie back (orchestral)",
+        ("bassoon run down + soft timpani", "harp glissando down + pillow puff", "tuba 'bwomp' + timpani"))
+def _flop(k):
+    if k.v == 2:
+        k.gm("hp", GM_HARP, 0.8)
+        for i, p in enumerate(("C6", "A5", "F5", "D5", "C5", "A4", "F4", "D4", "C4", "A3")):
+            k.n("hp", p, i * 0.035, 0.5, 92 - i * 3)
+        k.syn("puff", "noise", 0.35, cutoff=900, attack=0.01, decay=0.18, sustain=0, release=0.05)
+        k.n("puff", "C4", 0.36, 0.2)
+    elif k.v == 1:
+        k.gm("bn", GM_BASSOON, 0.9)
+        for i, p in enumerate(("G3", "E3", "C3", "G2")):
+            k.n("bn", p, i * 0.07, 0.09 if i < 3 else 0.35, 100)
+        k.gm("tp", GM_TIMP, 0.6); k.n("tp", "C2", 0.3, 0.5, 70)
+    else:
+        k.gm("tu", GM_TUBA, 0.9); k.n("tu", "F2", 0, 0.12, 105); k.n("tu", "C2", 0.12, 0.4, 110)
+        k.gm("tp", GM_TIMP, 0.6); k.n("tp", "C2", 0.12, 0.5, 80)
+    k.room(0.18, 0.35)
+
+
+@recipe("creep", "cartoon", "Sneaky slow creep / reach (orchestral pizzicato)",
+        ("pizzicato creeping up (chromatic)", "pizz + low bassoon", "xylophone tiptoe up"))
+def _creep(k):
+    notes = ("E3", "F3", "F#3", "G3", "G#3", "A3")
+    if k.v == 3:
+        k.gm("x", GM_XYLO, 0.6)
+        for i, p in enumerate(notes):
+            k.n("x", to_pitch(p) + 12, i * 0.28, 0.12, 70 + i * 4)
+    else:
+        k.gm("pz", GM_PIZZ, 0.85)
+        for i, p in enumerate(notes):
+            k.n("pz", p, i * 0.28, 0.16, 72 + i * 5)
+        if k.v == 2:
+            k.gm("bn", GM_BASSOON, 0.5)
+            for i, p in enumerate(("E2", "E2", "F2")):
+                k.n("bn", p, i * 0.56, 0.25, 70)
+    k.room(0.15, 0.3)
+

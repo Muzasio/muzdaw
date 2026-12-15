@@ -289,6 +289,40 @@ def cmd_quantize(p: Project, a) -> str:
     return f"quantize {pat.name} ({', '.join(chans) or 'no channels'}) to {a.grid}: {count} notes"
 
 
+def cmd_insert_time(p: Project, a) -> str:
+    """make room in the song: everything at/after AT moves later by AMOUNT (seconds, or beats with --beats).
+    For syncing music to a video whose middle got longer (e.g. a beat retimed in Blender)."""
+    k = 1.0 if a.beats else p.tempo / 60.0
+    at, d = a.at * k, a.amount * k
+    if at < 0 or d <= 0:
+        raise ProjectError("at must be >= 0 and amount > 0")
+    uses = {}
+    for c in p.playlist:
+        uses[c.pattern] = uses.get(c.pattern, 0) + 1
+    moved_clips = moved_notes = 0
+    for c in p.playlist:
+        if c.start >= at:
+            c.start += d; moved_clips += 1
+            continue
+        pat = p.pattern(c.pattern)
+        if c.start + pat.length <= at:
+            continue
+        if uses[c.pattern] > 1:
+            raise ProjectError(f"pattern {pat.name} is placed {uses[c.pattern]} times and crosses the insert point:"
+                               " copy it first (project not changed)")
+        cut = at - c.start
+        for notes in pat.notes.values():
+            for n in notes:
+                if n.start >= cut:
+                    n.start += d; moved_notes += 1
+        pat.length += d
+    for ac in p.audio_clips:
+        if ac.start >= at:
+            ac.start += d; moved_clips += 1
+    unit = "beats" if a.beats else "s"
+    return f"insert-time {a.amount:g} {unit} at {a.at:g} {unit}: {moved_notes} notes, {moved_clips} clips moved"
+
+
 def _detect_args(a) -> dict:
     return {"onset": a.onset, "frame": a.frame, "min_ms": a.min_ms, "min_hz": a.min_hz, "max_hz": a.max_hz}
 
@@ -372,7 +406,7 @@ EDITS = {
     "add-audio": cmd_add_audio, "del-audio": cmd_del_audio,
     "add-fx": cmd_add_fx, "set-fx": cmd_set_fx, "del-fx": cmd_del_fx, "move-fx": cmd_move_fx,
     "add-bus": cmd_add_bus, "set-bus": cmd_set_bus, "del-bus": cmd_del_bus, "send": cmd_send,
-    "quantize": cmd_quantize, "rec2midi": cmd_rec2midi, "record-midi": cmd_record_midi,
+    "quantize": cmd_quantize, "insert-time": cmd_insert_time, "rec2midi": cmd_rec2midi, "record-midi": cmd_record_midi,
 }
 
 
@@ -566,6 +600,11 @@ def build_parser() -> argparse.ArgumentParser:
     q_args(s, False)
     s.add_argument("--swing", type=float, default=0.0, help="0-1: push every 2nd step later")
     s.add_argument("--ends", action="store_true", help="also snap note ends")
+
+    s = sub.add_parser("insert-time", help="make room: everything at/after AT moves later (seconds; --beats)")
+    s.add_argument("project"); s.add_argument("at", type=float, help="where (seconds, or beats with --beats)")
+    s.add_argument("amount", type=float, help="how much later (e.g. 20 frames at 24 fps = 0.8333)")
+    s.add_argument("--beats", action="store_true", help="AT and AMOUNT are beats, not seconds")
 
     s = sub.add_parser("rec2midi", help="turn a recording (WAV) into notes in a pattern")
     s.add_argument("project"); s.add_argument("wav"); s.add_argument("channel"); s.add_argument("pattern")
